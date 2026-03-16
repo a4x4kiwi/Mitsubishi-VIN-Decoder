@@ -1,0 +1,1646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mitsubishi VIN Decoder</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #1a1a2e;
+    color: #e0e0e0;
+    min-height: 100vh;
+  }
+  .header {
+    background: linear-gradient(135deg, #c8102e 0%, #8b0000 100%);
+    padding: 24px 20px;
+    text-align: center;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+  .header h1 {
+    font-size: 2em;
+    color: #fff;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  .header p { color: #ffcccc; margin-top: 6px; font-size: 0.95em; }
+  .container {
+    max-width: 900px;
+    margin: 30px auto;
+    padding: 0 20px;
+  }
+  .input-section {
+    background: #16213e;
+    border-radius: 12px;
+    padding: 30px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+    text-align: center;
+  }
+  .input-section label {
+    display: block;
+    font-size: 1.1em;
+    margin-bottom: 12px;
+    color: #aaa;
+  }
+  .vin-input-row {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  #vinInput {
+    font-family: 'Courier New', monospace;
+    font-size: 1.4em;
+    letter-spacing: 3px;
+    padding: 14px 20px;
+    width: 380px;
+    max-width: 100%;
+    border: 2px solid #333;
+    border-radius: 8px;
+    background: #0f0f23;
+    color: #fff;
+    text-transform: uppercase;
+    text-align: center;
+    transition: border-color 0.3s;
+  }
+  #vinInput:focus { outline: none; border-color: #c8102e; }
+  #vinInput.invalid { border-color: #ff4444; }
+  #vinInput.valid { border-color: #44ff44; }
+  .decode-btn {
+    padding: 14px 36px;
+    font-size: 1.1em;
+    font-weight: bold;
+    background: linear-gradient(135deg, #c8102e, #e8333a);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .decode-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(200,16,46,0.4); }
+  .decode-btn:active { transform: translateY(0); }
+  .char-count { margin-top: 8px; font-size: 0.85em; color: #666; }
+  .error-msg { color: #ff6666; margin-top: 10px; font-size: 0.95em; display: none; }
+
+  .results { margin-top: 24px; display: none; }
+  .results.show { display: block; }
+
+  .vin-visual {
+    background: #0f0f23;
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 20px;
+    overflow-x: auto;
+  }
+  .vin-chars {
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+    font-family: 'Courier New', monospace;
+    font-size: 1.6em;
+    flex-wrap: wrap;
+  }
+  .vin-char {
+    width: 38px; height: 48px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 6px;
+    font-weight: bold;
+    transition: background 0.2s, transform 0.2s;
+    cursor: pointer;
+    position: relative;
+  }
+  .vin-char:hover { transform: scale(1.15); z-index: 2; }
+  .vin-char .pos-label {
+    position: absolute; top: -18px; font-size: 0.45em;
+    color: #888; font-weight: normal;
+  }
+  .color-wmi { background: #2d1b69; }
+  .color-restraint { background: #1b4d3e; }
+  .color-model { background: #4a1942; }
+  .color-body { background: #0d3b66; }
+  .color-engine { background: #5c2e00; }
+  .color-check { background: #333; }
+  .color-year { background: #1a472a; }
+  .color-plant { background: #4a3000; }
+  .color-serial { background: #222; }
+
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 10px; justify-content: center;
+    margin: 12px 0 0; font-size: 0.75em;
+  }
+  .legend span { padding: 3px 10px; border-radius: 4px; }
+
+  .result-card {
+    background: #16213e;
+    border-radius: 10px;
+    padding: 24px;
+    margin-bottom: 16px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+  }
+  .result-card h2 {
+    color: #c8102e;
+    font-size: 1.3em;
+    margin-bottom: 16px;
+    border-bottom: 1px solid #2a2a4a;
+    padding-bottom: 8px;
+  }
+  .result-card h3 {
+    color: #e8333a;
+    font-size: 1em;
+    margin: 16px 0 8px;
+  }
+  .detail-grid {
+    display: grid;
+    grid-template-columns: 180px 1fr;
+    gap: 8px 16px;
+    font-size: 0.95em;
+  }
+  .detail-label { color: #888; font-weight: 600; }
+  .detail-value { color: #e0e0e0; }
+  .detail-value.highlight { color: #ffcc00; font-weight: 600; }
+
+  .nhtsa-section { border-top: 1px solid #2a2a4a; padding-top: 16px; margin-top: 16px; }
+  .nhtsa-loading { color: #888; font-style: italic; }
+  .nhtsa-error { color: #ff8866; }
+
+  .source-note {
+    text-align: center; font-size: 0.8em; color: #555; margin-top: 20px; padding: 16px;
+  }
+  .source-note a { color: #888; }
+
+  /* Progressive decode */
+  .progressive { margin-top: 20px; display: none; }
+  .progressive.show { display: block; }
+  .prog-visual {
+    background: #0f0f23;
+    border-radius: 10px;
+    padding: 16px 20px 12px;
+    margin-bottom: 12px;
+  }
+  .prog-slots {
+    display: flex; justify-content: center; gap: 4px;
+    font-family: 'Courier New', monospace; font-size: 1.5em; flex-wrap: wrap;
+  }
+  .prog-slot {
+    width: 36px; height: 44px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 6px; font-weight: bold; position: relative;
+    transition: all 0.25s ease;
+  }
+  .prog-slot.empty { background: #1a1a2e; border: 2px dashed #333; color: #333; }
+  .prog-slot.filled { border: 2px solid transparent; animation: slotPop 0.2s ease; }
+  .prog-slot.cursor { border: 2px dashed #c8102e; animation: cursorPulse 1s ease infinite; }
+  .prog-slot .pos-label {
+    position: absolute; top: -16px; font-size: 0.4em; color: #666; font-weight: normal;
+  }
+  @keyframes slotPop { 0% { transform: scale(1.2); } 100% { transform: scale(1); } }
+  @keyframes cursorPulse { 0%,100% { border-color: #c8102e; } 50% { border-color: #4a0a15; } }
+
+  .prog-feed {
+    background: #16213e;
+    border-radius: 10px;
+    padding: 16px 20px;
+    min-height: 60px;
+  }
+  .prog-line {
+    display: flex; align-items: baseline; gap: 8px;
+    padding: 4px 0; font-size: 0.9em;
+    animation: feedIn 0.3s ease;
+  }
+  .prog-line .prog-pos {
+    font-family: 'Courier New', monospace;
+    font-size: 0.75em; color: #666;
+    min-width: 50px; text-align: right;
+  }
+  .prog-line .prog-arrow { color: #444; }
+  .prog-line .prog-label { color: #888; min-width: 120px; }
+  .prog-line .prog-value { color: #e0e0e0; font-weight: 600; }
+  .prog-line .prog-value.highlight { color: #ffcc00; }
+  .prog-line .prog-value.pending { color: #555; font-style: italic; font-weight: normal; }
+  .prog-line .prog-value.format-tag {
+    font-size: 0.8em; padding: 2px 8px; border-radius: 4px;
+    font-weight: 600;
+  }
+  .prog-line .prog-value.format-na { background: #1b3a1b; color: #66cc66; }
+  .prog-line .prog-value.format-global { background: #2a1a3e; color: #cc99ff; }
+  .prog-complete {
+    text-align: center; margin-top: 12px; padding-top: 12px;
+    border-top: 1px solid #2a2a4a; font-size: 0.85em; color: #888;
+  }
+  @keyframes feedIn { 0% { opacity: 0; transform: translateX(-10px); } 100% { opacity: 1; transform: translateX(0); } }
+
+  @media (max-width: 600px) {
+    .header h1 { font-size: 1.4em; }
+    #vinInput { width: 100%; font-size: 1.1em; letter-spacing: 2px; }
+    .detail-grid { grid-template-columns: 1fr; }
+    .detail-label { color: #aaa; }
+    .vin-char { width: 28px; height: 38px; font-size: 0.85em; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Mitsubishi VIN Decoder</h1>
+  <p>Decode Mitsubishi Vehicle Identification Numbers &mdash; North American &amp; Global Markets &mdash; 1983&ndash;2025+</p>
+</div>
+
+<div class="container">
+  <div class="input-section">
+    <label for="vinInput">Enter your 17-character VIN</label>
+    <div class="vin-input-row">
+      <input type="text" id="vinInput" maxlength="17" placeholder="JA4AP3AU1HZ011769" autocomplete="off" spellcheck="false">
+      <button class="decode-btn" id="decodeBtn" onclick="decodeVIN()">Decode</button>
+    </div>
+    <div class="char-count" id="charCount">0 / 17 characters</div>
+    <div class="error-msg" id="errorMsg"></div>
+  </div>
+
+  <div class="progressive" id="progressive">
+    <div class="prog-visual" id="progVisual"></div>
+    <div class="prog-feed" id="progFeed"></div>
+  </div>
+
+  <div class="results" id="results">
+    <div class="vin-visual" id="vinVisual"></div>
+    <div class="result-card" id="localResults"></div>
+    <div class="result-card nhtsa-section" id="nhtsaResults">
+      <h2>NHTSA Extended Data</h2>
+      <p class="nhtsa-loading" id="nhtsaLoading">Fetching additional details from NHTSA...</p>
+      <div id="nhtsaData"></div>
+    </div>
+  </div>
+
+  <div class="source-note">
+    Data sources: Official Mitsubishi Motors NHTSA VIN Code Charts (2017&ndash;2024) &bull;
+    <a href="https://vpic.nhtsa.dot.gov/decoder/" target="_blank">NHTSA vPIC API</a> &bull;
+    Community VIN databases (1983&ndash;2016)
+  </div>
+</div>
+
+<script>
+// ============================================================
+// MITSUBISHI VIN DECODER - COMPREHENSIVE DATA
+// ============================================================
+
+// --- POSITION 1: Country of Manufacture ---
+const COUNTRY = {
+  'J': 'Japan (MMC)',
+  'M': 'Thailand (MMTh)',
+  '4': 'United States',
+  '6': 'Australia',
+  'K': 'South Korea'
+};
+
+// --- POSITION 2: Manufacturer ---
+const MANUFACTURER = {
+  'A': 'Mitsubishi Motors',
+  'L': 'Mitsubishi Motors Thailand (MMTh)',
+  'M': 'Mitsubishi Motors',
+  'S': 'Mitsubishi Motors Australia'
+};
+
+// --- POSITION 3: Vehicle Type (North American VINs) ---
+const VEHICLE_TYPE = {
+  '3': 'Passenger Car',
+  '4': 'Multi-Purpose Vehicle (MPV)',
+  '5': 'Multi-Purpose Vehicle (MPV)',
+  '7': 'Truck'
+};
+
+// ============================================================
+// GLOBAL / NON-NORTH-AMERICAN VIN SUPPORT
+// ============================================================
+// WMI codes for global-market Mitsubishi vehicles
+const GLOBAL_WMI = {
+  'JMA': 'Mitsubishi Motors (Europe, RHD)',
+  'JMB': 'Mitsubishi Motors (Europe, LHD)',
+  'JMC': 'Mitsubishi Motors (Global)',
+  'JMD': 'Mitsubishi Motors (Global)',
+  'JME': 'Mitsubishi Motors (Global)',
+  'JMF': 'Mitsubishi Motors (Global, SUV/Crossover)',
+  'JMP': 'Mitsubishi Motors (LHD)',
+  'JMY': 'Mitsubishi Motors (South America / Middle East)',
+  'JMZ': 'Mitsubishi Motors (Global)',
+  'MLA': 'Mitsubishi Motors Thailand',
+  'MLB': 'Mitsubishi Motors Thailand',
+  'MLC': 'Mitsubishi Motors Thailand',
+  'MMA': 'Mitsubishi Motors Thailand',
+  'MMB': 'Mitsubishi Motors Thailand',
+  'MMC': 'Mitsubishi Motors Thailand',
+  'MMT': 'Mitsubishi Motors Thailand',
+  '6MM': 'Mitsubishi Motors Australia (Tonsley Park)'
+};
+
+// Detect whether a VIN uses North American (NHTSA) or Global encoding
+function isGlobalVIN(vin) {
+  const wmi = vin.substring(0, 3);
+  // North American VINs use JA3, JA4, JA7 (Japan) or 4A3, 4A4 (US) or ML3, ML4 (Thailand for NA)
+  const naPatterns = ['JA3','JA4','JA7','4A3','4A4','4A7','ML3','ML4'];
+  if (naPatterns.includes(wmi)) return false;
+  // Raider used Chrysler-style VINs starting with 1Z7
+  if (vin.startsWith('1Z7')) return false;
+  // 4A3/4A4 variants for Endeavor etc.
+  if (vin.startsWith('4A')) return false;
+  // JM* prefixes are global
+  if (vin.charAt(1) === 'M') return true;
+  // MM*, ML* from Thailand that aren't NA-specific
+  if (vin.startsWith('MM') || vin.startsWith('ML')) return true;
+  // 6MM = Australian-built Mitsubishi
+  if (vin.startsWith('6M')) return true;
+  return false;
+}
+
+// Global VIN Position 4: Body Type
+const GLOBAL_BODY_TYPE = {
+  'C': 'Pickup',
+  'J': 'Double Cab Pickup',
+  'K': 'Cab Chassis',
+  'L': 'Station Wagon (Long)',
+  'M': '3-Door Hatchback',
+  'N': '3-Door Coupe',
+  'S': '4-Door Sedan',
+  'T': '4-Door Sedan',
+  'X': '5-Door Hatchback / Crossover / SUV',
+  'V': 'Van',
+  'W': 'Station Wagon'
+};
+
+// Global VIN Position 5: Model Line (newer global VINs embed chassis code in pos 5-9)
+const GLOBAL_MODEL_LINE = {
+  'A': 'Mirage / Space Star / Attrage',
+  'B': 'Galant / Legnum',
+  'C': 'Colt / Lancer',
+  'D': 'Outlander / Eclipse Cross / Space Wagon',
+  'E': 'Galant / Sapporo / Eclipse Cross',
+  'F': 'Sigma',
+  'G': 'L200 / Triton',
+  'H': 'Pajero Pinin / iO',
+  'J': 'Pajero / Shogun',
+  'K': 'Pajero Sport / L200 / Triton',
+  'L': 'L300 / Delica',
+  'N': 'Space Wagon / Runner / Grandis',
+  'P': 'Space Gear / Delica',
+  'R': 'ASX / Outlander Sport / RVR',
+  'T': 'ASX / Outlander Sport',
+  'V': 'Pajero / Pajero Wagon / Montero',
+  'Z': '3000GT / Colt'
+};
+
+// Known Japanese chassis codes embedded in global VINs (positions 6-9)
+// Format: chassis code -> { model, engine, drivetrain }
+const CHASSIS_CODES = {
+  // Outlander 4th Gen (2022+)
+  'GN0W': { model: 'Outlander PHEV', engine: '2.4L MIVEC (4B12) + Electric Motors', drivetrain: 'S-AWC (Plug-in Hybrid)' },
+  'GN8W': { model: 'Outlander PHEV', engine: '2.4L MIVEC (4B12) + Electric Motors', drivetrain: 'S-AWC (Plug-in Hybrid)' },
+  'GN1W': { model: 'Outlander', engine: '2.5L MIVEC (PR25DD)', drivetrain: 'FWD' },
+  'GN2W': { model: 'Outlander', engine: '2.5L MIVEC (PR25DD)', drivetrain: 'S-AWC (AWD)' },
+  // Outlander 3rd Gen (2012-2021)
+  'GF2W': { model: 'Outlander', engine: '2.0L MIVEC (4J11)', drivetrain: 'FWD' },
+  'GF3W': { model: 'Outlander', engine: '2.0L MIVEC (4J11)', drivetrain: '4WD' },
+  'GF4W': { model: 'Outlander', engine: '2.4L MIVEC (4J12)', drivetrain: 'FWD' },
+  'GF7W': { model: 'Outlander', engine: '2.4L MIVEC (4J12)', drivetrain: '4WD' },
+  'GF8W': { model: 'Outlander', engine: '2.4L MIVEC (4J12)', drivetrain: '4WD' },
+  'GG2W': { model: 'Outlander PHEV', engine: '2.4L MIVEC (4B12) + Electric', drivetrain: '4WD (Plug-in Hybrid)' },
+  'GG3W': { model: 'Outlander PHEV', engine: '2.4L MIVEC (4B12) + Electric', drivetrain: '4WD (Plug-in Hybrid)' },
+  // Eclipse Cross (2018+)
+  'GK1W': { model: 'Eclipse Cross', engine: '1.5L Turbo MIVEC (4B40)', drivetrain: 'FWD' },
+  'GK3W': { model: 'Eclipse Cross', engine: '1.5L Turbo MIVEC (4B40)', drivetrain: 'S-AWC (AWD)' },
+  'GK9W': { model: 'Eclipse Cross', engine: '2.2L Diesel (4N14)', drivetrain: '4WD' },
+  'GL3W': { model: 'Eclipse Cross PHEV', engine: '2.4L MIVEC (4B12) + Electric', drivetrain: 'S-AWC (Plug-in Hybrid)' },
+  // ASX / Outlander Sport / RVR
+  'GA1W': { model: 'ASX / Outlander Sport', engine: '1.8L MIVEC (4B10)', drivetrain: 'FWD' },
+  'GA2W': { model: 'ASX / Outlander Sport', engine: '2.0L MIVEC (4B11)', drivetrain: 'FWD' },
+  'GA3W': { model: 'ASX / Outlander Sport', engine: '2.0L MIVEC (4B11)', drivetrain: '4WD' },
+  'GA4W': { model: 'ASX / Outlander Sport', engine: '2.4L MIVEC (4B12)', drivetrain: '4WD' },
+  'GA6W': { model: 'ASX / RVR', engine: '1.6L MIVEC (4A92)', drivetrain: 'FWD' },
+  'GA8W': { model: 'ASX', engine: '2.2L Diesel (4N14)', drivetrain: '4WD' },
+  // Lancer / Lancer Evolution
+  'CY3A': { model: 'Lancer / Galant Fortis', engine: '1.8L MIVEC (4B10)', drivetrain: 'FWD' },
+  'CY4A': { model: 'Lancer / Galant Fortis', engine: '2.0L MIVEC (4B11)', drivetrain: 'FWD' },
+  'CY6A': { model: 'Lancer / Galant Fortis Sportback', engine: '1.8L MIVEC (4B10)', drivetrain: 'FWD' },
+  'CZ4A': { model: 'Lancer Evolution X', engine: '2.0L Turbo MIVEC (4B11T)', drivetrain: 'S-AWC (AWD)' },
+  // Pajero / Montero / Shogun
+  'V83W': { model: 'Pajero / Montero (Short)', engine: '3.0L V6 (6G72)', drivetrain: '4WD' },
+  'V87W': { model: 'Pajero / Montero (Short)', engine: '3.8L V6 (6G75)', drivetrain: '4WD' },
+  'V93W': { model: 'Pajero / Montero (Long)', engine: '3.0L V6 (6G72)', drivetrain: '4WD' },
+  'V97W': { model: 'Pajero / Montero (Long)', engine: '3.8L V6 (6G75)', drivetrain: '4WD' },
+  'V98W': { model: 'Pajero / Montero (Long)', engine: '3.2L Diesel (4M41)', drivetrain: '4WD' },
+  // Pajero Sport / Challenger
+  'KS1W': { model: 'Pajero Sport / Challenger', engine: '2.4L Diesel (4N15)', drivetrain: '4WD' },
+  // Triton / L200
+  'KK1T': { model: 'Triton / L200', engine: '2.4L Diesel (4N15)', drivetrain: '4WD' },
+  'KK3T': { model: 'Triton / L200', engine: '2.4L Diesel (4N15)', drivetrain: '4WD Super Select' },
+  'KL1T': { model: 'Triton / L200', engine: '2.4L Diesel (4N15)', drivetrain: '4WD' },
+  // Mirage / Space Star
+  'A03A': { model: 'Mirage / Space Star', engine: '1.0L (3A90)', drivetrain: 'FWD' },
+  'A05A': { model: 'Mirage / Space Star', engine: '1.2L MIVEC (3A92)', drivetrain: 'FWD' },
+  'A13A': { model: 'Mirage G4 / Attrage', engine: '1.2L MIVEC (3A92)', drivetrain: 'FWD' },
+  // Delica
+  'CV1W': { model: 'Delica D:5', engine: '2.0L (4B11)', drivetrain: 'FWD' },
+  'CV2W': { model: 'Delica D:5', engine: '2.0L (4B11)', drivetrain: '4WD' },
+  'CV4W': { model: 'Delica D:5', engine: '2.4L (4B12)', drivetrain: '4WD' },
+  'CV5W': { model: 'Delica D:5', engine: '2.4L (4B12)', drivetrain: '4WD' },
+  // i-MiEV
+  'HA3W': { model: 'i-MiEV', engine: 'Electric Motor (Y51)', drivetrain: 'RWD (Electric)' },
+  'HA1W': { model: 'i (Kei Car)', engine: '0.66L Turbo (3B20T)', drivetrain: 'RWD' },
+
+  // === LANCER EVOLUTION (all generations) ===
+  'CD9A': { model: 'Lancer Evolution I', engine: '2.0L Turbo (4G63T)', drivetrain: '4WD' },
+  'CE9A': { model: 'Lancer Evolution II/III', engine: '2.0L Turbo (4G63T)', drivetrain: '4WD' },
+  'CN9A': { model: 'Lancer Evolution IV', engine: '2.0L Turbo (4G63T)', drivetrain: '4WD' },
+  'CP9A': { model: 'Lancer Evolution V/VI', engine: '2.0L Turbo (4G63T)', drivetrain: '4WD' },
+  'CT9A': { model: 'Lancer Evolution VII/VIII/IX', engine: '2.0L Turbo (4G63T)', drivetrain: '4WD' },
+  // CZ4A already listed above
+
+  // === LANCER CEDIA ===
+  'CS2A': { model: 'Lancer Cedia', engine: '1.5L (4G15)', drivetrain: 'FWD' },
+  'CS5A': { model: 'Lancer Cedia', engine: '1.8L GDI (4G93)', drivetrain: 'FWD' },
+  'CS6A': { model: 'Lancer Cedia Wagon', engine: '1.8L GDI (4G93)', drivetrain: 'FWD' },
+
+  // === GTO / 3000GT ===
+  'Z15A': { model: 'GTO / 3000GT (2WS)', engine: '3.0L V6 Twin Turbo (6G72TT)', drivetrain: 'FWD/AWD' },
+  'Z16A': { model: 'GTO / 3000GT (4WS)', engine: '3.0L V6 Twin Turbo (6G72TT)', drivetrain: 'AWD + 4WS' },
+  'Z11A': { model: 'GTO / 3000GT', engine: '3.0L V6 (6G72)', drivetrain: 'FWD' },
+
+  // === FTO ===
+  'DE3A': { model: 'FTO', engine: '2.0L V6 MIVEC (6A12)', drivetrain: 'FWD' },
+  'DE2A': { model: 'FTO', engine: '1.8L (4G93)', drivetrain: 'FWD' },
+
+  // === PAJERO EVOLUTION ===
+  'V55W': { model: 'Pajero Evolution', engine: '3.5L V6 MIVEC (6G74)', drivetrain: '4WD' },
+
+  // === PAJERO (earlier generations) ===
+  'V95W': { model: 'Pajero (Short)', engine: '2.5L Diesel (4D56)', drivetrain: '4WD' },
+  'V96W': { model: 'Pajero (Short)', engine: '3.2L Diesel (4M41)', drivetrain: '4WD' },
+  'V73W': { model: 'Pajero (Long)', engine: '3.0L V6 (6G72)', drivetrain: '4WD' },
+  'V75W': { model: 'Pajero (Long)', engine: '3.5L V6 GDI (6G74)', drivetrain: '4WD' },
+  'V78W': { model: 'Pajero (Long)', engine: '3.2L Diesel (4M41)', drivetrain: '4WD' },
+  'V63W': { model: 'Pajero (Short)', engine: '3.0L V6 (6G72)', drivetrain: '4WD' },
+  'V65W': { model: 'Pajero (Short)', engine: '3.5L V6 GDI (6G74)', drivetrain: '4WD' },
+  'V68W': { model: 'Pajero (Short)', engine: '3.2L Diesel (4M41)', drivetrain: '4WD' },
+
+  // === PAJERO MINI ===
+  'H58A': { model: 'Pajero Mini', engine: '0.66L Turbo (4A30T)', drivetrain: '4WD' },
+  'H53A': { model: 'Pajero Mini', engine: '0.66L (4A30)', drivetrain: 'FWD' },
+
+  // === PAJERO IO / PININ ===
+  'H76W': { model: 'Pajero iO', engine: '2.0L GDI (4G94)', drivetrain: '4WD' },
+  'H77W': { model: 'Pajero iO', engine: '1.8L GDI (4G93)', drivetrain: '4WD' },
+  'H66W': { model: 'Pajero iO (Short)', engine: '2.0L GDI (4G94)', drivetrain: '4WD' },
+
+  // === CHALLENGER / PAJERO SPORT (older) ===
+  'K94W': { model: 'Challenger / Pajero Sport', engine: '2.5L Diesel (4D56)', drivetrain: '4WD' },
+  'K96W': { model: 'Challenger / Pajero Sport', engine: '2.8L Diesel (4M40)', drivetrain: '4WD' },
+  'K97W': { model: 'Challenger / Pajero Sport', engine: '3.0L V6 (6G72)', drivetrain: '4WD' },
+  'K99W': { model: 'Challenger / Pajero Sport', engine: '3.5L V6 GDI (6G74)', drivetrain: '4WD' },
+  'KH8W': { model: 'Challenger / Pajero Sport (2nd Gen)', engine: '3.2L Diesel (4M41)', drivetrain: '4WD' },
+
+  // === AIRTREK / OUTLANDER 1st Gen ===
+  'CU2W': { model: 'Airtrek / Outlander', engine: '2.0L (4G63)', drivetrain: 'FWD' },
+  'CU4W': { model: 'Airtrek / Outlander', engine: '2.4L (4G64)', drivetrain: '4WD' },
+  'CU5W': { model: 'Airtrek Turbo', engine: '2.0L Turbo (4G63T)', drivetrain: '4WD' },
+  'CW5W': { model: 'Outlander (2nd Gen)', engine: '2.4L MIVEC (4B12)', drivetrain: 'FWD' },
+  'CW6W': { model: 'Outlander (2nd Gen)', engine: '3.0L V6 (6B31)', drivetrain: 'FWD' },
+  'CW7W': { model: 'Outlander (2nd Gen)', engine: '3.0L V6 (6B31)', drivetrain: '4WD' },
+  'CW8W': { model: 'Outlander (2nd Gen)', engine: '2.4L MIVEC (4B12)', drivetrain: '4WD' },
+
+  // === CHARIOT GRANDIS ===
+  'N84W': { model: 'Chariot Grandis', engine: '2.4L GDI (4G64)', drivetrain: 'FWD' },
+  'N94W': { model: 'Chariot Grandis', engine: '2.4L GDI (4G64)', drivetrain: '4WD' },
+  'N86W': { model: 'Chariot Grandis', engine: '3.0L V6 (6G72)', drivetrain: 'FWD' },
+  'N96W': { model: 'Chariot Grandis', engine: '3.0L V6 (6G72)', drivetrain: '4WD' },
+
+  // === RVR (older) ===
+  'N73W': { model: 'RVR', engine: '1.8L GDI (4G93)', drivetrain: '4WD' },
+  'N74W': { model: 'RVR', engine: '2.0L Turbo (4G63T)', drivetrain: '4WD' },
+  'N61W': { model: 'RVR', engine: '1.8L (4G93)', drivetrain: 'FWD' },
+  'N64W': { model: 'RVR', engine: '2.0L (4G63)', drivetrain: '4WD' },
+
+  // === GALANT / LEGNUM ===
+  'EA1A': { model: 'Galant', engine: '1.8L GDI (4G93)', drivetrain: 'FWD' },
+  'EA3A': { model: 'Galant VR-4', engine: '2.5L V6 Twin Turbo (6A13TT)', drivetrain: '4WD' },
+  'EA7A': { model: 'Galant', engine: '2.0L (4G94)', drivetrain: 'FWD' },
+  'EC1A': { model: 'Galant', engine: '2.0L GDI (4G94)', drivetrain: 'FWD' },
+  'EC5A': { model: 'Galant VR-4', engine: '2.5L V6 Twin Turbo (6A13TT)', drivetrain: '4WD' },
+  'EC5W': { model: 'Legnum VR-4', engine: '2.5L V6 Twin Turbo (6A13TT)', drivetrain: '4WD' },
+  'EA7W': { model: 'Legnum', engine: '2.0L GDI (4G94)', drivetrain: 'FWD' },
+  'EC3W': { model: 'Legnum', engine: '2.4L GDI (4G64)', drivetrain: 'FWD' },
+
+  // === DIAMANTE / SIGMA (F-series) ===
+  'F31A': { model: 'Diamante / Sigma', engine: '3.0L V6 (6G73)', drivetrain: 'FWD' },
+  'F36A': { model: 'Diamante / Sigma', engine: '3.0L V6 (6G72)', drivetrain: 'FWD' },
+  'F41A': { model: 'Diamante', engine: '3.5L V6 GDI (6G74)', drivetrain: 'FWD' },
+  'F46A': { model: 'Diamante', engine: '3.5L V6 (6G74)', drivetrain: 'FWD' },
+
+  // === DEBONAIR / PROUDIA / DIGNITY ===
+  'S22A': { model: 'Debonair', engine: '3.0L V6 LPG (6G72)', drivetrain: 'FWD' },
+  'S26A': { model: 'Debonair', engine: '3.5L V6 DOHC (6G74)', drivetrain: 'FWD' },
+  'S27A': { model: 'Debonair Executive', engine: '3.5L V6 DOHC (6G74)', drivetrain: 'FWD' },
+  'S32A': { model: 'Proudia', engine: '3.5L V6 GDI (6G74)', drivetrain: 'FWD' },
+  'S33A': { model: 'Dignity', engine: '4.5L V8 GDI (8A80)', drivetrain: 'FWD' },
+
+  // === STARION ===
+  'A18A': { model: 'Starion', engine: '2.0L Turbo (G63B)', drivetrain: 'RWD' },
+  'A18V': { model: 'Starion ESI-R', engine: '2.6L Turbo (G54B)', drivetrain: 'RWD' },
+
+  // === CORDIA / TREDIA ===
+  'A21A': { model: 'Cordia / Tredia', engine: '1.6L (G32B)', drivetrain: 'FWD' },
+  'A21B': { model: 'Cordia / Tredia Turbo', engine: '1.6L Turbo (G32BT)', drivetrain: 'FWD' },
+  'A21C': { model: 'Cordia / Tredia', engine: '1.8L Turbo (G62BT)', drivetrain: 'FWD' },
+
+  // === COLT RALLIART / COLT ===
+  'Z27A': { model: 'Colt Ralliart', engine: '1.5L Turbo MIVEC (4G15T)', drivetrain: 'FWD' },
+  'Z21A': { model: 'Colt', engine: '1.3L (4A90)', drivetrain: 'FWD' },
+  'Z23A': { model: 'Colt', engine: '1.5L (4A91)', drivetrain: 'FWD' },
+
+  // === TOPPO BJ ===
+  'H42A': { model: 'Toppo BJ', engine: '0.66L (3G83)', drivetrain: 'FWD' },
+  'H47A': { model: 'Toppo BJ', engine: '0.66L (3G83)', drivetrain: '4WD' },
+
+  // === TOWN BOX ===
+  'U62W': { model: 'Town Box', engine: '0.66L (3G83)', drivetrain: '4WD' },
+  'U61W': { model: 'Town Box', engine: '0.66L (3G83)', drivetrain: 'FWD' },
+
+  // === MINICAB ===
+  'U61T': { model: 'Minicab Truck', engine: '0.66L (3G83)', drivetrain: 'FWD' },
+  'U62T': { model: 'Minicab Truck', engine: '0.66L (3G83)', drivetrain: '4WD' },
+  'U61V': { model: 'Minicab Van', engine: '0.66L (3G83)', drivetrain: 'FWD' },
+  'U62V': { model: 'Minicab Van', engine: '0.66L (3G83)', drivetrain: '4WD' },
+  'DS16T': { model: 'Minicab (Suzuki OEM)', engine: '0.66L (R06A)', drivetrain: 'FWD' },
+
+  // === eK WAGON / eK SPACE ===
+  'H82W': { model: 'eK Wagon', engine: '0.66L (3G83)', drivetrain: 'FWD' },
+  'B11W': { model: 'eK Wagon', engine: '0.66L (3B20)', drivetrain: 'FWD' },
+  'B33W': { model: 'eK Cross Space', engine: '0.66L Turbo (BR06)', drivetrain: 'FWD' },
+  'B34W': { model: 'eK Cross Space', engine: '0.66L Turbo (BR06)', drivetrain: '4WD' },
+  'B37W': { model: 'eK Cross EV', engine: 'Electric Motor', drivetrain: 'FWD' },
+  'B38W': { model: 'eK Cross EV', engine: 'Electric Motor', drivetrain: '4WD' },
+
+  // === DELICA (older generations) ===
+  'PD6W': { model: 'Delica Space Gear', engine: '3.0L V6 (6G72)', drivetrain: '4WD' },
+  'PD8W': { model: 'Delica Space Gear', engine: '2.8L Diesel (4M40)', drivetrain: '4WD' },
+  'PE8W': { model: 'Delica Space Gear', engine: '2.8L Diesel Turbo (4M40T)', drivetrain: '4WD' },
+  'PD4W': { model: 'Delica Space Gear', engine: '2.4L (4G64)', drivetrain: '4WD' },
+  'PB5W': { model: 'Delica Space Gear', engine: '2.5L Diesel (4D56)', drivetrain: 'FWD' },
+  'PF8W': { model: 'Delica Space Gear', engine: '2.8L Diesel Turbo (4M40T)', drivetrain: '4WD' },
+  'P25W': { model: 'Delica L300 (4WD)', engine: '2.5L Diesel (4D56)', drivetrain: '4WD' },
+  'P35W': { model: 'Delica L300 (4WD)', engine: '2.5L Diesel (4D56)', drivetrain: '4WD' },
+  'P05V': { model: 'L300 Van', engine: '2.5L Diesel (4D56)', drivetrain: 'FWD' },
+  'P15V': { model: 'L300 Van (Long)', engine: '2.5L Diesel (4D56)', drivetrain: 'FWD' },
+
+  // === GALANT LAMBDA / SAPPORO ===
+  'A16A': { model: 'Galant Lambda / Sapporo', engine: '2.0L (G63B)', drivetrain: 'RWD' },
+
+  // === TRITON / L200 (older) ===
+  'KB4T': { model: 'Triton / L200', engine: '2.5L Diesel (4D56)', drivetrain: '4WD' },
+  'KB8T': { model: 'Triton / L200', engine: '3.2L Diesel (4M41)', drivetrain: '4WD' },
+  'KB9T': { model: 'Triton / L200', engine: '2.5L Diesel (4D56)', drivetrain: '4WD Super Select' },
+
+  // === AUSTRALIAN-BUILT (6MM WMI) ===
+  // Mitsubishi 380 (last Australian Mitsubishi, 2005-2008)
+  'DB4V': { model: 'Mitsubishi 380', engine: '3.8L V6 (6G75)', drivetrain: 'FWD' }
+};
+
+// Decode a global-market Mitsubishi VIN
+function decodeGlobalVIN(vin) {
+  const wmi = vin.substring(0, 3);
+  const pos4 = vin.charAt(3);
+  const pos5 = vin.charAt(4);
+  const chassisCode = vin.substring(5, 9); // positions 6-9
+  const pos10 = vin.charAt(9);
+  const pos11 = vin.charAt(10);
+  const serial = vin.substring(11);
+
+  const wmiDesc = GLOBAL_WMI[wmi] || 'Mitsubishi Motors (' + wmi + ')';
+  const bodyType = GLOBAL_BODY_TYPE[pos4] || 'Unknown (' + pos4 + ')';
+  // For model line, try position 5 first, then fall back to chassis code identification
+  let modelLine = GLOBAL_MODEL_LINE[pos5] || null;
+  const chassis = CHASSIS_CODES[chassisCode] || null;
+
+  // If model line lookup failed but we have a chassis code, derive model line from chassis
+  if (!modelLine && chassis) {
+    modelLine = chassis.model;
+  }
+  if (!modelLine) {
+    modelLine = 'Unknown (' + pos5 + ')';
+  }
+
+  const plant = PLANT_ALL[pos11] || 'Unknown (' + pos11 + ')';
+  const year = resolveModelYear(vin);
+
+  return { wmi, wmiDesc, bodyType, modelLine, pos5, chassisCode, chassis, plant, year, serial, pos10, pos11, pos4 };
+}
+
+// --- POSITION 4: Restraint System / GVWR ---
+// Codes changed over the years; we use year-aware lookup
+const RESTRAINT_PRE1993 = {
+  'B': 'Manual Seat Belt',
+  'C': 'Passive/Automatic Seat Belt',
+  'F': '4001-5000 lbs GVWR',
+  'G': '5001-6000 lbs GVWR',
+  'X': 'Driver Air Bag + Passenger Manual Seat Belt',
+  '3': 'Passenger Car',
+  '4': 'Multi-Purpose Vehicle',
+  '7': 'Truck'
+};
+
+const RESTRAINT_1993_1999 = {
+  'A': 'Dual Air Bags',
+  'B': 'Driver Air Bag, Passenger Manual Seat Belts',
+  'C': 'Automatic Seat Belts',
+  'E': 'Driver Air Bag, Passenger Automatic Seat Belts',
+  'X': 'Driver Air Bag, Passenger Manual Seat Belts',
+  'L': 'MPV 4001-5000 lbs GVWR / Hydraulic Brake',
+  'M': 'MPV 5001-6000 lbs GVWR / Hydraulic Brake',
+  'H': 'Passenger Car',
+  '3': 'Passenger Car',
+  '4': 'Multi-Purpose Vehicle',
+  '7': 'Truck'
+};
+
+const RESTRAINT_2000_2006 = {
+  'M': 'Passenger Car',
+  'H': 'Passenger Car',
+  '3': 'Passenger Car / Truck w/ Curtain Air Bags',
+  '4': 'Multi-Purpose Vehicle (MPV)',
+  '7': 'Truck / Truck w/o Curtain Air Bags',
+  'A': 'Dual Air Bags',
+  'B': 'Driver Air Bag, Passenger Manual Seat Belts',
+  'L': 'MPV 4001-5000 lbs GVWR',
+  'J': 'MPV over 5,000 lbs GVWR'
+};
+
+const RESTRAINT_2007_2016 = {
+  '1': 'Passenger Car: 1st Row Curtain + Seat Air Bags',
+  '2': 'Passenger Car: 1st & 2nd Row Curtain + Seat Air Bags',
+  '7': 'Passenger Car: 1st Row Seat Air Bags',
+  'A': 'MPV up to 5,000 lbs: 1st & 2nd Row Curtain + 1st Row Seat Air Bags',
+  'J': 'MPV over 5,000 lbs: 1st & 2nd Row Curtain + 1st Row Seat Air Bags'
+};
+
+const RESTRAINT_2017_PLUS = {
+  '1': 'Passenger Car: 1st Row Curtain + Seat Air Bags',
+  '2': 'Passenger Car: 1st & 2nd Row Curtain + Seat Air Bags',
+  '3': 'Passenger Car: 1st, 2nd & 3rd Row Curtain + Seat Air Bags',
+  '4': 'Passenger Car: 1st Row Curtain Air Bag',
+  '5': 'Passenger Car: 1st & 2nd Row Curtain Air Bag',
+  '6': 'Passenger Car: 1st, 2nd & 3rd Row Curtain Air Bag',
+  '7': 'Passenger Car: 1st Row Seat Air Bags',
+  'A': 'MPV up to 5,000 lbs: 1st & 2nd Row Curtain + 1st Row Seat Air Bags',
+  'T': 'MPV up to 5,000 lbs: 1st & 2nd Row Curtain + Seat Air Bags',
+  'J': 'MPV over 5,000 lbs: 1st & 2nd Row Curtain + Seat Air Bags'
+};
+
+function getRestraint(code, year) {
+  if (year >= 2017) return RESTRAINT_2017_PLUS[code];
+  if (year >= 2007) return RESTRAINT_2007_2016[code];
+  if (year >= 2000) return RESTRAINT_2000_2006[code];
+  if (year >= 1993) return RESTRAINT_1993_1999[code];
+  return RESTRAINT_PRE1993[code];
+}
+
+// --- POSITIONS 5-6: Make, Car Line & Series ---
+// Organized by approximate year ranges
+
+const MODEL_1983_1991 = {
+  'A': 'Mirage', 'B': 'Galant/Sigma', 'C': 'Starion',
+  'D': '3000GT (FWD)', 'E': '3000GT (4WD)', 'F': 'Cordia/Tredia',
+  'J': 'Montero', 'L': 'Pickup 4x2', 'M': 'Pickup 4x4', 'N': 'Van',
+  'R': 'Galant (FWD)', 'S': 'Eclipse (FWD)', 'T': 'Eclipse (4WD)',
+  'U': 'Mirage', 'X': 'Galant (4WD)'
+};
+
+const MODEL_1992 = {
+  'A': 'Diamante', 'D': '3000GT (FWD)', 'E': '3000GT (4WD)',
+  'K': 'Montero', 'L': 'Pickup 4x2', 'M': 'Pickup 4x4',
+  'R': 'Galant (FWD)', 'S': 'Eclipse (FWD)', 'T': 'Eclipse (4WD)',
+  'U': 'Mirage', 'V': 'Expo LRV (FWD)', 'W': 'Expo LRV (4WD)',
+  'X': 'Galant (4WD)', 'Y': 'Expo (FWD)', 'Z': 'Expo (4WD)'
+};
+
+const MODEL_1993 = {
+  'A1': 'Mirage S 2-Dr', 'A2': 'Mirage S 4-Dr / Mirage ES 2-Dr',
+  'A3': 'Mirage ES 4-Dr / Mirage LS 2-Dr', 'A4': 'Mirage LS 4-Dr',
+  'B2': 'Expo LRV Base 1.8L', 'B4': 'Expo LRV Sport 2.4L',
+  'C2': 'Expo LRV (4WD) 2.4L', 'C4': 'Diamante Wagon',
+  'D4': 'Expo Base 2.4L', 'D5': 'Expo SP 2.4L',
+  'E4': 'Expo (4WD) 2.4L', 'E5': 'Expo (4WD) SP 2.4L',
+  'F3': 'Eclipse Base 1.8L', 'F4': 'Eclipse GS',
+  'F5': 'Eclipse GS Turbo', 'G6': 'Eclipse GSX (4WD) Turbo',
+  'H4': 'Galant S', 'H5': 'Galant ES/LS',
+  'M5': '3000GT Base', 'M6': '3000GT SL', 'N7': '3000GT VR-4',
+  'P4': 'Diamante ES', 'P5': 'Diamante LS',
+  'R3': 'Montero Base', 'R4': 'Montero RS/LS', 'R5': 'Montero SR',
+  'S2': 'Truck 4x2', 'T2': 'Truck 4x4'
+};
+
+const MODEL_1994_1999 = {
+  'A': 'Galant/Mirage', 'B': 'Expo LRV (FWD)',
+  'C': 'Diamante Wagon', 'D': 'Expo (FWD)', 'E': 'Expo (4WD)',
+  'F': 'Eclipse (FWD)', 'G': 'Eclipse (4WD)',
+  'J': 'Galant/Mirage', 'K': 'Eclipse (FWD)', 'L': 'Eclipse (4WD)',
+  'M': '3000GT (FWD)', 'N': '3000GT (4WD)',
+  'P': 'Diamante Sedan', 'R': 'Montero',
+  'S': 'Montero Sport 4x2 / Truck 4x2', 'T': 'Montero Sport 4x4 / Truck 4x4',
+  'V': '3000GT Convertible (FWD)', 'W': '3000GT Convertible (4WD)',
+  'X': 'Eclipse Spyder', 'Y': 'Mirage'
+};
+
+const MODEL_2000_2006 = {
+  'A': 'Galant/Mirage', 'B': 'Galant / Raider (RWD)',
+  'C': 'Eclipse / Raider (RWD)', 'D': 'Lancer Sportback',
+  'E': 'Eclipse Spyder', 'F': 'Eclipse (FWD)', 'G': 'Eclipse (4WD)',
+  'H': 'Lancer (AWD)', 'J': 'Galant/Lancer',
+  'K': 'Eclipse (FWD)', 'L': 'Eclipse (4WD)',
+  'M': '3000GT (FWD) / Endeavor (FWD)', 'N': '3000GT (4WD) / Endeavor (AWD)',
+  'P': 'Diamante Sedan', 'R': 'Montero',
+  'S': 'Montero Sport 4x2', 'T': 'Raider (4WD) / Montero Sport 4x4',
+  'V': '3000GT Convertible (FWD)', 'W': '3000GT Convertible (4WD) / Montero',
+  'X': 'Eclipse Spyder / Outlander (2WD)', 'Y': 'Mirage',
+  'Z': 'Outlander (4WD)'
+};
+
+const MODEL_2007_2013 = {
+  '15': 'i-MiEV ES/SE',
+  'B2': 'Galant FE (Fleet)', 'B3': 'Galant ES/SE',
+  'K2': 'Eclipse GS (M/T)', 'K3': 'Eclipse GT', 'K5': 'Eclipse GS (A/T) / GS Sport / SE',
+  'L2': 'Eclipse Spyder (Fleet)', 'L3': 'Eclipse Spyder GT', 'L4': 'Eclipse Spyder GT (Canada)',
+  'L5': 'Eclipse Spyder GS / GS Sport / SE',
+  'P3': 'Outlander Sport ES (FWD)', 'P4': 'Outlander Sport SE/SEL (FWD)',
+  'R3': 'Outlander Sport ES (AWC)', 'R4': 'Outlander Sport SE/SEL/GT (AWC)',
+  'S2': 'Outlander ES (FWD)', 'S3': 'Outlander SE (FWD)', 'S4': 'Outlander GT (FWD)',
+  'T2': 'Outlander ES (AWC)', 'T3': 'Outlander SE (AWC)', 'T5': 'Outlander GT (S-AWC)',
+  'U1': 'Lancer DE', 'U2': 'Lancer ES', 'U8': 'Lancer GT',
+  'V2': 'Lancer SE (AWC)', 'V6': 'Lancer Ralliart',
+  'W5': 'Lancer Evolution MR (S-AWC)', 'W7': 'Lancer Evolution Final Edition (S-AWC)',
+  'W8': 'Lancer Evolution GSR (S-AWC)',
+  'X2': 'Lancer Sportback ES', 'X8': 'Lancer Sportback GT',
+  'H3': 'RVR ES/SE (FWD) (Canada)', 'J3': 'RVR SE (4WD) (Canada)', 'J4': 'RVR GT (4WD) (Canada)',
+  'A3': 'Mirage ES', 'A4': 'Mirage SE', 'A5': 'Mirage GT',
+  'D2': 'Outlander ES (FWD)', 'D3': 'Outlander SE/SEL (FWD)',
+  'Z2': 'Outlander ES (AWC)', 'Z3': 'Outlander SE/SEL (S-AWC)', 'Z4': 'Outlander GT (S-AWC)'
+};
+
+const MODEL_2017 = {
+  '15': 'i-MiEV ES',
+  'A3': 'Mirage ES', 'A4': 'Mirage SE', 'A5': 'Mirage GT (SEL in Canada)',
+  'F4': 'Mirage G4 ES', 'F5': 'Mirage G4 SE (SEL in Canada)',
+  'D2': 'Outlander ES (FWD)', 'D3': 'Outlander SE/SEL (FWD)',
+  'Z2': 'Outlander ES (AWC) (Canada)', 'Z3': 'Outlander ES/SE/SEL (S-AWC)', 'Z4': 'Outlander GT (S-AWC)',
+  'U1': 'Lancer DE (Canada)', 'U2': 'Lancer ES (FWD)', 'U8': 'Lancer GT (FWD)',
+  'X2': 'Lancer Sportback ES (Canada)', 'V2': 'Lancer ES/SE/SEL (AWC)',
+  'H3': 'RVR ES/SE (FWD) (Canada)', 'J3': 'RVR SE (4WD) (Canada)', 'J4': 'RVR SE Limited/GT (4WD) (Canada)',
+  'P3': 'Outlander Sport ES/SE (FWD)', 'P4': 'Outlander Sport SEL/GT (FWD)',
+  'R3': 'Outlander Sport ES/SE (AWC)', 'R4': 'Outlander Sport SEL/GT (AWC)'
+};
+
+const MODEL_2018 = {
+  'A3': 'Mirage ES', 'A4': 'Mirage SE', 'A5': 'Mirage GT',
+  'F3': 'Mirage G4 ES', 'F4': 'Mirage G4 SE (GT in Canada)',
+  'D2': 'Outlander ES (FWD)', 'D3': 'Outlander SE/LE/SEL (FWD)',
+  'Z2': 'Outlander ES (AWC)', 'Z3': 'Outlander SE/LE/SEL (S-AWC)', 'Z4': 'Outlander GT (S-AWC)',
+  'H3': 'RVR ES/SE (FWD) (Canada)', 'J3': 'RVR SE (AWC) (Canada)', 'J4': 'RVR SE Limited/GT (AWC) (Canada)',
+  'P3': 'Outlander Sport ES/LE/SE (FWD)', 'P4': 'Outlander Sport SEL (FWD)',
+  'R3': 'Outlander Sport ES/LE/SE (AWC)', 'R4': 'Outlander Sport SEL (AWC)',
+  '24': 'Outlander PHEV SE/SEL/GT (S-AWC)'
+};
+
+const MODEL_2019_2023 = {
+  'A3': 'Mirage ES', 'A4': 'Mirage SE', 'A5': 'Mirage GT/BE/LE',
+  'F3': 'Mirage G4 ES', 'F4': 'Mirage G4 SE', 'F5': 'Mirage G4 GT/BE/LE',
+  'D2': 'Outlander ES (FWD)', 'D3': 'Outlander SE/SEL (FWD)',
+  'Z2': 'Outlander ES (AWC)', 'Z3': 'Outlander SE/SEL (S-AWC)', 'Z4': 'Outlander GT (S-AWC)',
+  'H3': 'RVR ES/SE (FWD) (Canada)', 'J3': 'RVR SE (AWC) (Canada)', 'J4': 'RVR SE Limited/GT (AWC) (Canada)',
+  'P3': 'Outlander Sport ES/LE/SE (FWD)', 'P4': 'Outlander Sport SEL/GT (FWD)',
+  'R3': 'Outlander Sport ES/LE/SE (AWC)', 'R4': 'Outlander Sport SEL/GT (AWC)',
+  'RU': 'Outlander Sport (AWC)', 'RV': 'Outlander Sport SEL (AWC)',
+  '24': 'Outlander PHEV SE/SEL/GT (S-AWC)',
+  'TU': 'Eclipse Cross ES (S-AWC)', 'TV': 'Eclipse Cross LE/SE (S-AWC)', 'TW': 'Eclipse Cross SEL (S-AWC)',
+  '3U': 'Outlander ES (FWD)', '3V': 'Outlander SE (FWD)', '3W': 'Outlander SEL (FWD)',
+  '4U': 'Outlander ES (S-AWC)', '4V': 'Outlander SE (S-AWC)', '4W': 'Outlander SEL (S-AWC)',
+  '5U': 'Outlander PHEV ES (S-AWC)', '5V': 'Outlander PHEV SE (S-AWC)', '5W': 'Outlander PHEV SEL (S-AWC)',
+  'AU': 'Mirage ES/LE', 'AW': 'Mirage SE/Black Edition',
+  'FU': 'Mirage G4 ES/LE', 'FV': 'Mirage G4 SE'
+};
+
+const MODEL_2024 = {
+  'AU': 'Mirage ES/LE', 'AW': 'Mirage SE/Black Edition/RALLIART',
+  'FU': 'Mirage G4 ES/LE/Black Edition', 'FV': 'Mirage G4 SE',
+  'RU': 'Outlander Sport S/ES/LE/SE/RALLIART/Trail Edition (AWC)',
+  'RV': 'Outlander Sport SEL (AWC)',
+  'TU': 'Eclipse Cross ES (S-AWC)',
+  'TV': 'Eclipse Cross LE/RALLIART/Black Edition (S-AWC)',
+  'TW': 'Eclipse Cross SE/SE Tech/SEL/SEL Touring (S-AWC)',
+  '3U': 'Outlander ES (FWD)', '3V': 'Outlander SE/Black Edition/SE Tech (FWD)',
+  '3W': 'Outlander SEL/SEL Black Edition/SEL Touring/SEL Premium (FWD)',
+  '4U': 'Outlander ES (S-AWC)',
+  '4V': 'Outlander SE/Black Edition/SE Tech/RALLIART (S-AWC)',
+  '4W': 'Outlander SEL/SEL Touring/SEL Premium/SEL Black Edition/Platinum Edition (S-AWC)',
+  '5U': 'Outlander PHEV ES (S-AWC)',
+  '5V': 'Outlander PHEV SE/SE Tech/RALLIART/Black Edition (S-AWC)',
+  '5W': 'Outlander PHEV SEL/SEL Touring/SEL Premium/SEL Black Edition/Platinum Edition (S-AWC)'
+};
+
+function getModel(code, year) {
+  // Try two-character code first, then single
+  let twoChar = code;
+  let oneChar = code.charAt(0);
+
+  if (year >= 2024) return MODEL_2024[twoChar];
+  if (year >= 2019) return MODEL_2019_2023[twoChar] || MODEL_2019_2023[oneChar];
+  if (year === 2018) return MODEL_2018[twoChar];
+  if (year === 2017) return MODEL_2017[twoChar];
+  if (year >= 2007) return MODEL_2007_2013[twoChar] || MODEL_2007_2013[oneChar];
+  if (year >= 2000) return MODEL_2000_2006[twoChar] || MODEL_2000_2006[oneChar];
+  if (year >= 1994) return MODEL_1994_1999[twoChar] || MODEL_1994_1999[oneChar];
+  if (year === 1993) return MODEL_1993[twoChar];
+  if (year === 1992) return MODEL_1992[twoChar] || MODEL_1992[oneChar];
+  return MODEL_1983_1991[twoChar] || MODEL_1983_1991[oneChar];
+}
+
+// --- POSITION 7: Body Type ---
+const BODY_PRE1993 = {
+  '0': '4-Door Wagon', '1': '5-Door Wagon', '3': '3-Door MPV',
+  '4': '2-Door Hatchback', '5': 'Extended Cab Truck',
+  '6': '4-Door Sedan', '7': '4-Door Hardtop', '9': 'Long Bed Truck / 5-Door Wagon'
+};
+
+const BODY_1993_1999 = {
+  '0': '4-Door Wagon', '1': '2-Door Sedan / 5-Door Wagon (MPV) / Std Cab Short Bed',
+  '2': 'Std Cab Long Bed', '3': 'Extended Cab',
+  '4': '3-Door Hatchback', '5': '2-Door Convertible',
+  '6': '4-Door Sedan', '7': '4-Door Pillared Hardtop', '9': '5-Door Wagon'
+};
+
+const BODY_2000_2006 = {
+  '0': '4-Door Wagon', '1': '2-Door Sedan / 5-Door Wagon (MPV)',
+  '2': 'Std Cab Long Bed / Extended Cab (Raider)', '3': 'Extended Cab',
+  '4': '3-Door Hatchback', '5': '2-Door Convertible',
+  '6': '4-Door Sedan', '7': '4-Door Pillared Hardtop',
+  '8': 'Double Cab (Raider)', '9': '5-Door Wagon'
+};
+
+const BODY_2007_PLUS = {
+  'A': '5-Door Wagon/SUV', 'D': '3-Door Hatchback (Eclipse)',
+  'E': 'Convertible (Eclipse Spyder)', 'F': '4-Door Sedan',
+  'H': '5-Door Hatchback'
+};
+
+function getBodyType(code, year) {
+  if (year >= 2007) return BODY_2007_PLUS[code];
+  if (year >= 2000) return BODY_2000_2006[code];
+  if (year >= 1993) return BODY_1993_1999[code];
+  return BODY_PRE1993[code];
+}
+
+// --- POSITION 8: Engine ---
+const ENGINE_PRE1992 = {
+  '4': '1.8L (109.5ci)', '5': '2.0L (121.9ci)', '7': '2.6L (155.9ci)',
+  '9': '2.3L (143.2ci)', 'B': '3.0L DOHC', 'C': '3.0L Turbo',
+  'D': '2.0L', 'E': '2.6L', 'F': '1.6L Turbo', 'G': '1.8L Turbo',
+  'H': '2.6L Turbo', 'J': '2.3L', 'K': '1.5L', 'L': '2.4L',
+  'N': '2.6L Intercooled Turbo', 'R': '2.0L DOHC', 'S': '3.0L SOHC',
+  'T': '1.8L', 'U': '2.0L Turbo', 'V': '2.0L SOHC', 'W': '2.4L',
+  'X': '1.5L', 'Z': '1.6L Turbo',
+  'A': '1.5L SOHC', 'Y': '1.6L DOHC'
+};
+
+const ENGINE_1993 = {
+  'A': '1.5L SOHC MFI 3-Valve', 'B': '1.8L SOHC MFI', 'C': '1.8L SOHC MFI (4G93)',
+  'D': '2.0L SOHC MFI 4-Valve', 'E': '2.0L DOHC MFI', 'F': '2.0L DOHC MFI Turbo Intercooled',
+  'G': '2.4L SOHC MFI', 'H': '3.0L SOHC MFI', 'J': '3.0L DOHC MFI',
+  'K': '3.0L DOHC MFI Twin Turbo Intercooled'
+};
+
+const ENGINE_1994_1999 = {
+  'A': '1.5L SOHC MFI', 'B': '1.8L SOHC MFI', 'C': '1.8L SOHC MFI 4-Valve',
+  'E': '2.0L DOHC MFI', 'F': '2.0L DOHC MFI Turbo', 'G': '2.4L SOHC MFI',
+  'H': '3.0L SOHC MFI', 'J': '3.0L DOHC MFI', 'K': '3.0L DOHC MFI Twin Turbo Intercooled',
+  'L': '2.4L DOHC MFI', 'M': '3.5L DOHC MFI', 'P': '3.0L SOHC MFI',
+  'R': '3.5L SOHC MFI', 'S': '3.0L SOHC MFI', 'Y': '2.0L DOHC MFI'
+};
+
+const ENGINE_2000_2006 = {
+  'A': '1.5L SOHC MFI', 'C': '1.8L SOHC MFI', 'D': '2.0L DOHC MFI Turbo',
+  'E': '2.0L SOHC SFI', 'F': '2.4L SOHC MFI / 3.0L SOHC SFI',
+  'G': '2.4L SOHC SFI', 'H': '3.0L SOHC SFI',
+  'K': '3.7L SOHC SFI (Raider)', 'L': '3.0L SOHC SFI',
+  'N': '4.7L SOHC SFI (Raider)', 'P': '3.5L SOHC SFI',
+  'R': '3.5L SOHC SFI', 'S': '3.8L SOHC SFI', 'Y': '2.4L DOHC SFI'
+};
+
+const ENGINE_2007_2016 = {
+  '1': '49kW Electric Motor (Y4F1) [i-MiEV]',
+  '3': '2.4L MIVEC (4J12)',
+  '4': '49kW Electric Motor (Y51) [i-MiEV]',
+  '5': '2.0L DOHC MIVEC (4B11) + 60kW Electric (PHEV)',
+  'A': '1.5L DOHC TC/IC MIVEC (4B40) Turbo',
+  'F': '2.4L SOHC MIVEC (4G69)',
+  'J': '1.2L DOHC MIVEC (3A92)',
+  'S': '3.8L SOHC (6G75)',
+  'T': '3.8L SOHC MIVEC (6G75)',
+  'U': '2.0L DOHC MIVEC (4B11)',
+  'V': '2.0L DOHC TC/IC MIVEC (4B11) Turbo [Evo/Ralliart]',
+  'W': '2.4L DOHC MIVEC (4B12)',
+  'X': '3.0L MIVEC (6B31)'
+};
+
+const ENGINE_2017 = {
+  '4': '49kW Electric Motor (Y51)',
+  'J': '1.2L DOHC MIVEC (3A92) Gasoline',
+  'U': '2.0L DOHC MIVEC (4B11) Gasoline',
+  'W': '2.4L DOHC MIVEC (4B12) Gasoline',
+  'X': '3.0L MIVEC (6B31) Gasoline',
+  '3': '2.4L MIVEC (4J12) Gasoline'
+};
+
+const ENGINE_2018 = {
+  'J': '1.2L DOHC MIVEC (3A92) Gasoline',
+  'A': '1.5L DOHC TC/IC MIVEC (4B40) Gasoline Turbo',
+  'U': '2.0L DOHC MIVEC (4B11) Gasoline',
+  '5': '2.0L DOHC MIVEC (4B11) + 60kW Electric (S61/Y61) PHEV',
+  'W': '2.4L DOHC MIVEC (4B12) Gasoline',
+  '3': '2.4L MIVEC (4J12) Gasoline',
+  'X': '3.0L MIVEC (6B31) Gasoline'
+};
+
+const ENGINE_2019_PLUS = {
+  'A': '1.5L DOHC TC/IC MIVEC (4B40) Gasoline Turbo',
+  'J': '1.2L DOHC MIVEC (3A92) Gasoline',
+  'U': '2.0L DOHC MIVEC (4B11) Gasoline',
+  '5': '2.0L DOHC MIVEC (4B11) + 60kW Electric PHEV',
+  'W': '2.4L DOHC MIVEC (4B12) Gasoline',
+  '3': '2.4L MIVEC (4J12) Gasoline',
+  'X': '3.0L MIVEC (6B31) Gasoline',
+  '8': '2.5L DOHC MIVEC (PR25) Gasoline',
+  '9': '2.4L DOHC MIVEC (4B12) S91-YA1 Electric PHEV'
+};
+
+function getEngine(code, year) {
+  if (year >= 2019) return ENGINE_2019_PLUS[code] || ENGINE_2018[code];
+  if (year === 2018) return ENGINE_2018[code];
+  if (year === 2017) return ENGINE_2017[code];
+  if (year >= 2007) return ENGINE_2007_2016[code];
+  if (year >= 2000) return ENGINE_2000_2006[code];
+  if (year >= 1994) return ENGINE_1994_1999[code];
+  if (year === 1993) return ENGINE_1993[code];
+  return ENGINE_PRE1992[code];
+}
+
+// --- POSITION 10: Model Year ---
+const MODEL_YEAR = {
+  'D': 1983, 'E': 1984, 'F': 1985, 'G': 1986, 'H': 1987,
+  'J': 1988, 'K': 1989, 'L': 1990, 'M': 1991, 'N': 1992,
+  'P': 1993, 'R': 1994, 'S': 1995, 'T': 1996, 'V': 1997,
+  'W': 1998, 'X': 1999, 'Y': 2000,
+  '1': 2001, '2': 2002, '3': 2003, '4': 2004, '5': 2005,
+  '6': 2006, '7': 2007, '8': 2008, '9': 2009,
+  'A': 2010, 'B': 2011, 'C': 2012,
+  // Cycle repeats after 30 years (from 2010)
+  // D=2013, E=2014, F=2015, G=2016, H=2017, J=2018...
+};
+// Build the full year map including the second cycle
+function getModelYear(code) {
+  // Standard codes
+  const firstCycle = {
+    'A': 1980, 'B': 1981, 'C': 1982, 'D': 1983, 'E': 1984,
+    'F': 1985, 'G': 1986, 'H': 1987, 'J': 1988, 'K': 1989,
+    'L': 1990, 'M': 1991, 'N': 1992, 'P': 1993, 'R': 1994,
+    'S': 1995, 'T': 1996, 'V': 1997, 'W': 1998, 'X': 1999,
+    'Y': 2000,
+    '1': 2001, '2': 2002, '3': 2003, '4': 2004, '5': 2005,
+    '6': 2006, '7': 2007, '8': 2008, '9': 2009
+  };
+  // Second cycle (2010-2039) uses same letters as 1980-2009
+  const secondCycle = {
+    'A': 2010, 'B': 2011, 'C': 2012, 'D': 2013, 'E': 2014,
+    'F': 2015, 'G': 2016, 'H': 2017, 'J': 2018, 'K': 2019,
+    'L': 2020, 'M': 2021, 'N': 2022, 'P': 2023, 'R': 2024,
+    'S': 2025, 'T': 2026, 'V': 2027, 'W': 2028, 'X': 2029,
+    'Y': 2030
+  };
+  // Disambiguate using position 7: if position 7 is a letter, it's 2010+
+  // We'll return both possibilities and let the caller disambiguate
+  if (firstCycle[code] !== undefined && firstCycle[code] < 2010 && secondCycle[code] !== undefined) {
+    return { first: firstCycle[code], second: secondCycle[code] };
+  }
+  if (firstCycle[code] !== undefined) return { first: firstCycle[code], second: null };
+  return { first: null, second: null };
+}
+
+function resolveModelYear(vin) {
+  const yearCode = vin.charAt(9);
+  const pos7 = vin.charAt(6);
+  const years = getModelYear(yearCode);
+
+  // Digits 1-9 are unambiguous (2001-2009)
+  if ('123456789'.includes(yearCode)) return years.first;
+
+  // For global VINs (JM*, MM*, ML*), use chassis code era to disambiguate
+  // Modern chassis codes (GN, GK, GL, GA, KK, KL, KS, A0, A1, CV, HA) are all 2007+
+  if (isGlobalVIN(vin)) {
+    const chassisCode = vin.substring(5, 9);
+    // If chassis code is in our database, use it to determine era
+    if (CHASSIS_CODES[chassisCode]) {
+      // Older JDM chassis codes (pre-2010 designs) should prefer first cycle
+      const olderChassis = ['CD9A','CE9A','CN9A','CP9A','CT9A','Z15A','Z16A','Z11A',
+        'DE3A','DE2A','V55W','F31A','F36A','F41A','F46A','S22A','S26A','S27A','S32A','S33A',
+        'A18A','A18V','A21A','A21B','A21C','A16A','N73W','N74W','N61W','N64W',
+        'N84W','N94W','N86W','N96W','EA1A','EA3A','EA7A','EC1A','EC5A','EC5W','EA7W','EC3W',
+        'K94W','K96W','K97W','K99W','KH8W','PD6W','PD8W','PE8W','PF8W','PD4W','PB5W','P25W','P35W','P05V','P15V',
+        'V73W','V75W','V78W','V63W','V65W','V68W',
+        'H42A','H47A','H58A','H53A','H76W','H77W','H66W',
+        'U62W','U61W','U61T','U62T','U61V','U62V',
+        'Z21A','Z23A','CU2W','CU4W','CU5W','CS2A','CS5A','CS6A',
+        'HA1W','H82W'];
+      if (olderChassis.includes(chassisCode)) {
+        return years.first || years.second;
+      }
+      // Modern chassis codes prefer 2010+ cycle
+      return years.second || years.first;
+    }
+    // Check chassis prefix patterns for modern vehicles
+    const chassisPrefix = chassisCode.substring(0, 2);
+    const modernPrefixes = ['GN','GF','GG','GK','GL','GA','CY','CZ','KS','KK','KL',
+      'CU','CW','CS','DB','B1','B3','H8','H5','H4','H7','U6','KB'];
+    if (modernPrefixes.includes(chassisPrefix) ||
+        chassisCode.startsWith('V8') || chassisCode.startsWith('V9') ||
+        chassisCode.startsWith('A0') || chassisCode.startsWith('A1') ||
+        chassisCode.startsWith('CV') || chassisCode.startsWith('HA') ||
+        chassisCode.startsWith('KH') || chassisCode.startsWith('Z2')) {
+      return years.second || years.first;
+    }
+  }
+
+  // For NA VINs: If position 7 is a letter (A-Z), the vehicle is from 2010+ era
+  // If position 7 is a digit, it's from the older era
+  if (/[A-Za-z]/.test(pos7)) {
+    return years.second || years.first;
+  }
+  return years.first || years.second;
+}
+
+// --- POSITION 11: Assembly Plant ---
+const PLANT_ALL = {
+  'A': 'Mizushima-2 (Japan)',
+  'E': 'Normal, Illinois (USA) [DSM/MMMA]',
+  'H': 'Laem Chabang-3 (Thailand)',
+  'J': 'Nagoya (Japan)',
+  'P': 'Nagoya-2 (Japan)',
+  'S': 'Warren Truck Assembly (USA) [Raider]',
+  'T': 'Tonsley Park (Australia)',
+  'U': 'Mizushima / Kurashiki (Japan)',
+  'Y': 'Nagoya (Japan)',
+  'Z': 'Okazaki (Japan)'
+};
+
+// --- CHECK DIGIT (Position 9) Validation ---
+function validateCheckDigit(vin) {
+  const transliteration = {
+    'A':1,'B':2,'C':3,'D':4,'E':5,'F':6,'G':7,'H':8,
+    'J':1,'K':2,'L':3,'M':4,'N':5,'P':7,'R':9,
+    'S':2,'T':3,'U':4,'V':5,'W':6,'X':7,'Y':8,'Z':9
+  };
+  const weights = [8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
+  let sum = 0;
+  for (let i = 0; i < 17; i++) {
+    let c = vin.charAt(i);
+    let val = /\d/.test(c) ? parseInt(c) : (transliteration[c] || 0);
+    sum += val * weights[i];
+  }
+  let remainder = sum % 11;
+  let checkChar = remainder === 10 ? 'X' : String(remainder);
+  return { valid: vin.charAt(8) === checkChar, expected: checkChar, actual: vin.charAt(8) };
+}
+
+// ============================================================
+// DECODE FUNCTION
+// ============================================================
+function decodeVIN() {
+  const input = document.getElementById('vinInput');
+  const errorEl = document.getElementById('errorMsg');
+  const resultsEl = document.getElementById('results');
+
+  let vin = input.value.toUpperCase().replace(/[^A-HJ-NPR-Z0-9]/g, '');
+  input.value = vin;
+
+  // Validate
+  errorEl.style.display = 'none';
+  input.className = '';
+
+  if (vin.length !== 17) {
+    errorEl.textContent = 'VIN must be exactly 17 characters. Currently ' + vin.length + '.';
+    errorEl.style.display = 'block';
+    input.className = 'invalid';
+    resultsEl.classList.remove('show');
+    return;
+  }
+
+  if (/[IOQ]/.test(vin)) {
+    errorEl.textContent = 'VIN cannot contain letters I, O, or Q.';
+    errorEl.style.display = 'block';
+    input.className = 'invalid';
+    resultsEl.classList.remove('show');
+    return;
+  }
+
+  input.className = 'valid';
+
+  // Hide progressive section, show full results
+  document.getElementById('progressive').classList.remove('show');
+
+  // Route to correct decoder based on VIN format
+  if (isGlobalVIN(vin)) {
+    decodeGlobalVINDisplay(vin);
+  } else {
+    decodeNorthAmericanVIN(vin);
+  }
+
+  resultsEl.classList.add('show');
+}
+
+// ============================================================
+// GLOBAL VIN DISPLAY
+// ============================================================
+function decodeGlobalVINDisplay(vin) {
+  const g = decodeGlobalVIN(vin);
+
+  // Build visual VIN - different color scheme for global format
+  const colors = [
+    'color-wmi','color-wmi','color-wmi',
+    'color-body','color-model',
+    'color-engine','color-engine','color-engine','color-engine',
+    'color-year','color-plant',
+    'color-serial','color-serial','color-serial','color-serial','color-serial','color-serial'
+  ];
+  const posLabels = ['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17'];
+
+  let visualHTML = '<div class="vin-chars">';
+  for (let i = 0; i < 17; i++) {
+    visualHTML += `<div class="vin-char ${colors[i]}"><span class="pos-label">${posLabels[i]}</span>${vin.charAt(i)}</div>`;
+  }
+  visualHTML += '</div>';
+  visualHTML += '<div class="legend">';
+  visualHTML += '<span class="color-wmi">WMI (1-3)</span>';
+  visualHTML += '<span class="color-body">Body (4)</span>';
+  visualHTML += '<span class="color-model">Model Line (5)</span>';
+  visualHTML += '<span class="color-engine">Chassis Code (6-9)</span>';
+  visualHTML += '<span class="color-year">Year (10)</span>';
+  visualHTML += '<span class="color-plant">Plant (11)</span>';
+  visualHTML += '<span class="color-serial">Serial (12-17)</span>';
+  visualHTML += '</div>';
+
+  document.getElementById('vinVisual').innerHTML = visualHTML;
+
+  // Determine the best vehicle name
+  const vehicleName = g.chassis ? g.chassis.model : g.modelLine;
+  const engineDesc = g.chassis ? g.chassis.engine : 'See chassis code ' + g.chassisCode;
+  const driveDesc = g.chassis ? g.chassis.drivetrain : '';
+
+  // Build results
+  let html = '<h2>Decoded VIN: ' + vin + '</h2>';
+  html += '<div style="background:#2a1a3e;border-radius:8px;padding:10px 16px;margin-bottom:16px;font-size:0.85em;color:#cc99ff;">Global Market VIN (non-North American encoding)</div>';
+  html += '<div class="detail-grid">';
+  html += row('Model Year', g.year ? String(g.year) : 'Unknown', true);
+  html += row('Vehicle', vehicleName, true);
+  html += row('Body Type', g.bodyType);
+  html += row('Engine', engineDesc);
+  if (driveDesc) html += row('Drivetrain', driveDesc);
+  html += '</div>';
+
+  html += '<h3>World Manufacturer Identifier (Pos 1-3: ' + g.wmi + ')</h3>';
+  html += '<div class="detail-grid">';
+  html += row('Country of Origin', COUNTRY[vin.charAt(0)] || 'Unknown');
+  html += row('Manufacturer', g.wmiDesc);
+  html += '</div>';
+
+  html += '<h3>Vehicle Descriptor (Pos 4-9)</h3>';
+  html += '<div class="detail-grid">';
+  html += row('Body Type (Pos 4)', g.bodyType + ' [' + g.pos4 + ']');
+  html += row('Model Line (Pos 5)', g.modelLine + ' [' + g.pos5 + ']');
+  html += row('Chassis Code (Pos 6-9)', g.chassisCode);
+  if (g.chassis) {
+    html += row('Chassis Decode', g.chassis.model + ' &mdash; ' + g.chassis.engine);
+    html += row('Drivetrain', g.chassis.drivetrain);
+  } else {
+    html += row('Chassis Decode', 'Not in database &mdash; check NHTSA data below');
+  }
+  html += '</div>';
+
+  html += '<h3>Vehicle Identifier (Pos 10-17)</h3>';
+  html += '<div class="detail-grid">';
+  html += row('Check Digit', 'N/A (not used in non-North American VINs)');
+  html += row('Model Year Code', g.pos10 + ' = ' + (g.year || 'Unknown'));
+  html += row('Assembly Plant', g.plant + ' [' + g.pos11 + ']');
+  html += row('Serial Number', g.serial);
+  html += '</div>';
+
+  document.getElementById('localResults').innerHTML = html;
+
+  // Still try NHTSA (may not work for global VINs, but worth trying)
+  fetchNHTSA(vin, g.year);
+}
+
+// ============================================================
+// NORTH AMERICAN VIN DISPLAY
+// ============================================================
+function decodeNorthAmericanVIN(vin) {
+  const year = resolveModelYear(vin);
+  const pos1 = vin.charAt(0);
+  const pos2 = vin.charAt(1);
+  const pos3 = vin.charAt(2);
+  const pos4 = vin.charAt(3);
+  const pos5_6 = vin.charAt(4) + vin.charAt(5);
+  const pos7 = vin.charAt(6);
+  const pos8 = vin.charAt(7);
+  const pos10 = vin.charAt(9);
+  const pos11 = vin.charAt(10);
+  const serial = vin.substring(11);
+  const checkResult = validateCheckDigit(vin);
+
+  const country = COUNTRY[pos1] || 'Unknown (' + pos1 + ')';
+  const mfr = MANUFACTURER[pos2] || 'Unknown (' + pos2 + ')';
+  const vType = VEHICLE_TYPE[pos3] || 'Unknown (' + pos3 + ')';
+  const restraint = getRestraint(pos4, year) || 'Unknown (' + pos4 + ')';
+  const model = getModel(pos5_6, year) || getModel(pos5_6.charAt(0), year) || 'Unknown (' + pos5_6 + ')';
+  const body = getBodyType(pos7, year) || 'Unknown (' + pos7 + ')';
+  const engine = getEngine(pos8, year) || 'Unknown (' + pos8 + ')';
+  const plant = PLANT_ALL[pos11] || 'Unknown (' + pos11 + ')';
+
+  // Build visual VIN
+  const colors = [
+    'color-wmi','color-wmi','color-wmi',
+    'color-restraint','color-model','color-model',
+    'color-body','color-engine','color-check',
+    'color-year','color-plant',
+    'color-serial','color-serial','color-serial','color-serial','color-serial','color-serial'
+  ];
+  const posLabels = ['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17'];
+
+  let visualHTML = '<div class="vin-chars">';
+  for (let i = 0; i < 17; i++) {
+    visualHTML += `<div class="vin-char ${colors[i]}"><span class="pos-label">${posLabels[i]}</span>${vin.charAt(i)}</div>`;
+  }
+  visualHTML += '</div>';
+  visualHTML += '<div class="legend">';
+  visualHTML += '<span class="color-wmi">WMI (1-3)</span>';
+  visualHTML += '<span class="color-restraint">Restraint (4)</span>';
+  visualHTML += '<span class="color-model">Model (5-6)</span>';
+  visualHTML += '<span class="color-body">Body (7)</span>';
+  visualHTML += '<span class="color-engine">Engine (8)</span>';
+  visualHTML += '<span class="color-check">Check (9)</span>';
+  visualHTML += '<span class="color-year">Year (10)</span>';
+  visualHTML += '<span class="color-plant">Plant (11)</span>';
+  visualHTML += '<span class="color-serial">Serial (12-17)</span>';
+  visualHTML += '</div>';
+
+  document.getElementById('vinVisual').innerHTML = visualHTML;
+
+  // Build results
+  let html = '<h2>Decoded VIN: ' + vin + '</h2>';
+  html += '<div class="detail-grid">';
+  html += row('Model Year', year ? String(year) : 'Unknown', true);
+  html += row('Vehicle', model, true);
+  html += row('Body Type', body);
+  html += row('Engine', engine);
+  html += '</div>';
+
+  html += '<h3>World Manufacturer Identifier (Pos 1-3)</h3>';
+  html += '<div class="detail-grid">';
+  html += row('Country of Origin', country);
+  html += row('Manufacturer', mfr);
+  html += row('Vehicle Type', vType);
+  html += '</div>';
+
+  html += '<h3>Vehicle Descriptor (Pos 4-8)</h3>';
+  html += '<div class="detail-grid">';
+  html += row('Safety / Restraint', restraint);
+  html += row('Car Line & Series', model);
+  html += row('Body Type', body);
+  html += row('Engine Type', engine);
+  html += '</div>';
+
+  html += '<h3>Vehicle Identifier (Pos 9-17)</h3>';
+  html += '<div class="detail-grid">';
+  html += row('Check Digit', checkResult.valid
+    ? 'Valid (' + checkResult.actual + ')'
+    : 'INVALID (expected ' + checkResult.expected + ', got ' + checkResult.actual + ')');
+  html += row('Model Year Code', pos10 + ' = ' + (year || 'Unknown'));
+  html += row('Assembly Plant', plant);
+  html += row('Serial Number', serial);
+  html += '</div>';
+
+  document.getElementById('localResults').innerHTML = html;
+
+  // Fetch NHTSA data
+  fetchNHTSA(vin, year);
+}
+
+function row(label, value, highlight) {
+  return `<div class="detail-label">${label}</div><div class="detail-value${highlight ? ' highlight' : ''}">${value}</div>`;
+}
+
+// ============================================================
+// NHTSA API INTEGRATION
+// ============================================================
+async function fetchNHTSA(vin, year) {
+  const loadingEl = document.getElementById('nhtsaLoading');
+  const dataEl = document.getElementById('nhtsaData');
+  loadingEl.style.display = 'block';
+  loadingEl.textContent = 'Fetching additional details from NHTSA...';
+  loadingEl.className = 'nhtsa-loading';
+  dataEl.innerHTML = '';
+
+  try {
+    let url = `https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/${vin}?format=json`;
+    if (year) url += `&modelyear=${year}`;
+
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error('NHTSA API returned ' + resp.status);
+    const data = await resp.json();
+
+    if (!data.Results || !data.Results[0]) throw new Error('No results returned');
+
+    const v = data.Results[0];
+    loadingEl.style.display = 'none';
+
+    // Check for errors - but still show any data that was returned
+    const hasErrors = v.ErrorCode && !v.ErrorCode.startsWith('0');
+    const isGlobal = isGlobalVIN(vin);
+
+    // If it's a global VIN with error code 7 (not registered for US), show a friendly message
+    if (hasErrors && isGlobal && v.ErrorCode && v.ErrorCode.includes('7')) {
+      dataEl.innerHTML = `<p style="color:#cc99ff;font-size:0.9em;">This is a global-market VIN not registered with NHTSA (US). Extended data may be limited.</p>`;
+      loadingEl.style.display = 'none';
+      return;
+    }
+
+    if (hasErrors && !v.Make) {
+      let errorText = v.ErrorText || 'Unknown error';
+      dataEl.innerHTML = `<p class="nhtsa-error">NHTSA: ${errorText}</p>`;
+      return;
+    }
+
+    let html = '<div class="detail-grid">';
+
+    const fields = [
+      ['Make', v.Make],
+      ['Model', v.Model],
+      ['Model Year', v.ModelYear],
+      ['Trim', v.Trim || v.Series || v.Series2],
+      ['Vehicle Type', v.VehicleType],
+      ['Body Class', v.BodyClass],
+      ['Doors', v.Doors],
+      ['Drive Type', v.DriveType],
+      ['Engine', [v.DisplacementL ? v.DisplacementL + 'L' : '', v.EngineCylinders ? v.EngineCylinders + '-cyl' : '', v.FuelTypePrimary, v.ValveTrainDesign, v.EngineModel].filter(Boolean).join(', ') || null],
+      ['Engine HP', v.EngineHP],
+      ['Transmission', v.TransmissionStyle],
+      ['Plant City', v.PlantCity],
+      ['Plant State', v.PlantState],
+      ['Plant Country', v.PlantCountry],
+      ['GVWR', v.GVWR],
+      ['Wheel Base', v.WheelBaseShort ? v.WheelBaseShort + ' in' : null],
+      ['Seat Rows', v.SeatRows],
+      ['Front Air Bags', v.AirBagLocFront],
+      ['Curtain Air Bags', v.AirBagLocCurtain],
+      ['Side Air Bags', v.AirBagLocSide],
+      ['ABS', v.ABS],
+      ['ESC', v.ESC],
+      ['Traction Control', v.TractionControl],
+      ['Backup Camera', v.RearVisibilitySystem],
+      ['TPMS', v.TPMS],
+      ['VIN Error Check', v.ErrorText],
+    ];
+
+    for (const [label, value] of fields) {
+      if (value && String(value).trim() && value !== 'Not Applicable') {
+        html += row(label, String(value).trim());
+      }
+    }
+    html += '</div>';
+    dataEl.innerHTML = html;
+
+  } catch (err) {
+    loadingEl.style.display = 'none';
+    dataEl.innerHTML = `<p class="nhtsa-error">Could not fetch NHTSA data: ${err.message}</p>`;
+  }
+}
+
+// ============================================================
+// PROGRESSIVE DECODE
+// ============================================================
+const progEl = document.getElementById('progressive');
+const progVisualEl = document.getElementById('progVisual');
+const progFeedEl = document.getElementById('progFeed');
+
+// Color assignments for each position (NA and Global share same indices)
+const NA_COLORS = ['color-wmi','color-wmi','color-wmi','color-restraint','color-model','color-model','color-body','color-engine','color-check','color-year','color-plant','color-serial','color-serial','color-serial','color-serial','color-serial','color-serial'];
+const GL_COLORS = ['color-wmi','color-wmi','color-wmi','color-body','color-model','color-engine','color-engine','color-engine','color-engine','color-year','color-plant','color-serial','color-serial','color-serial','color-serial','color-serial','color-serial'];
+
+function progressiveDecode(vin) {
+  if (vin.length === 0) {
+    progEl.classList.remove('show');
+    document.getElementById('results').classList.remove('show');
+    return;
+  }
+  progEl.classList.add('show');
+
+  const len = vin.length;
+  const global = len >= 2 && isGlobalVIN(vin + 'XXXXXXXXXXXXXX'.substring(0, 17 - len));
+  const colors = global ? GL_COLORS : NA_COLORS;
+
+  // Build slot visualization
+  let slotsHTML = '<div class="prog-slots">';
+  for (let i = 0; i < 17; i++) {
+    const posLabel = i + 1;
+    if (i < len) {
+      slotsHTML += `<div class="prog-slot filled ${colors[i]}"><span class="pos-label">${posLabel}</span>${vin.charAt(i)}</div>`;
+    } else if (i === len) {
+      slotsHTML += `<div class="prog-slot empty cursor"><span class="pos-label">${posLabel}</span>_</div>`;
+    } else {
+      slotsHTML += `<div class="prog-slot empty"><span class="pos-label">${posLabel}</span></div>`;
+    }
+  }
+  slotsHTML += '</div>';
+  progVisualEl.innerHTML = slotsHTML;
+
+  // Build progressive feed lines
+  let lines = [];
+  const yearKnown = len >= 10;
+  // We need a padded VIN for lookups that need full 17 chars
+  const padded = vin + '0000000000000000'.substring(0, 17 - len);
+  const year = yearKnown ? resolveModelYear(padded) : null;
+
+  if (len >= 1) {
+    const c = COUNTRY[vin.charAt(0)];
+    lines.push(feedLine('Pos 1', 'Country', c || 'Unknown', !!c));
+  }
+
+  if (len >= 2) {
+    const m = MANUFACTURER[vin.charAt(1)];
+    lines.push(feedLine('Pos 2', 'Manufacturer', m || 'Unknown', !!m));
+  }
+
+  if (len >= 3) {
+    const wmi = vin.substring(0, 3);
+    if (global) {
+      const gw = GLOBAL_WMI[wmi];
+      lines.push(feedLine('Pos 1-3', 'WMI', (gw || 'Mitsubishi (' + wmi + ')') , true, 'format-tag format-global', 'Global Market VIN'));
+    } else {
+      const vt = VEHICLE_TYPE[vin.charAt(2)];
+      lines.push(feedLine('Pos 3', 'Vehicle Type', vt || 'Unknown (' + vin.charAt(2) + ')', !!vt, 'format-tag format-na', 'North American VIN'));
+    }
+  }
+
+  if (len >= 4) {
+    if (global) {
+      const bt = GLOBAL_BODY_TYPE[vin.charAt(3)];
+      lines.push(feedLine('Pos 4', 'Body Type', bt || 'Unknown (' + vin.charAt(3) + ')', !!bt));
+    } else {
+      if (yearKnown) {
+        const r = getRestraint(vin.charAt(3), year);
+        lines.push(feedLine('Pos 4', 'Restraint', r || 'Unknown (' + vin.charAt(3) + ')', !!r));
+      } else {
+        lines.push(feedLine('Pos 4', 'Restraint', 'awaiting year (pos 10)...', false, 'pending'));
+      }
+    }
+  }
+
+  if (len >= 5) {
+    if (global) {
+      const ml = GLOBAL_MODEL_LINE[vin.charAt(4)];
+      lines.push(feedLine('Pos 5', 'Model Line', ml || 'Unknown (' + vin.charAt(4) + ')', !!ml));
+    } else if (len >= 6) {
+      const code56 = vin.charAt(4) + vin.charAt(5);
+      if (yearKnown) {
+        const model = getModel(code56, year) || getModel(code56.charAt(0), year);
+        lines.push(feedLine('Pos 5-6', 'Model', model || 'Unknown (' + code56 + ')', !!model, model ? 'highlight' : ''));
+      } else {
+        lines.push(feedLine('Pos 5-6', 'Model Code', code56 + ' — awaiting year (pos 10)...', false, 'pending'));
+      }
+    } else {
+      lines.push(feedLine('Pos 5', 'Model', 'need pos 6...', false, 'pending'));
+    }
+  }
+
+  if (len >= 7) {
+    if (global && len >= 9) {
+      // Chassis code is positions 6-9
+      const chassis = vin.substring(5, 9);
+      const cd = CHASSIS_CODES[chassis];
+      if (cd) {
+        lines.push(feedLine('Pos 6-9', 'Chassis Code', chassis + ' = ' + cd.model, true, 'highlight'));
+        lines.push(feedLine('', 'Engine', cd.engine, true));
+        lines.push(feedLine('', 'Drivetrain', cd.drivetrain, true));
+      } else {
+        lines.push(feedLine('Pos 6-9', 'Chassis Code', chassis + ' (not in database)', false));
+      }
+    } else if (global && len >= 6) {
+      const partial = vin.substring(5, len);
+      lines.push(feedLine('Pos 6-9', 'Chassis Code', partial + '... (need ' + (9 - len) + ' more)', false, 'pending'));
+    } else if (!global) {
+      const bt = getBodyType(vin.charAt(6), yearKnown ? year : 2020);
+      lines.push(feedLine('Pos 7', 'Body Type', bt || 'Unknown (' + vin.charAt(6) + ')', !!bt));
+    }
+  }
+
+  if (len >= 8 && !global) {
+    if (yearKnown) {
+      const eng = getEngine(vin.charAt(7), year);
+      lines.push(feedLine('Pos 8', 'Engine', eng || 'Unknown (' + vin.charAt(7) + ')', !!eng));
+    } else {
+      lines.push(feedLine('Pos 8', 'Engine Code', vin.charAt(7) + ' — awaiting year (pos 10)...', false, 'pending'));
+    }
+  }
+
+  if (len >= 9 && !global) {
+    // Can't validate check digit until we have all 17
+    if (len === 17) {
+      const chk = validateCheckDigit(vin);
+      lines.push(feedLine('Pos 9', 'Check Digit', chk.valid ? 'Valid (' + chk.actual + ')' : 'INVALID (expected ' + chk.expected + ')', chk.valid));
+    } else {
+      lines.push(feedLine('Pos 9', 'Check Digit', vin.charAt(8) + ' — validates at 17 chars', false, 'pending'));
+    }
+  }
+
+  if (len >= 10) {
+    lines.push(feedLine('Pos 10', 'Model Year', year ? String(year) : 'Unknown', !!year, year ? 'highlight' : ''));
+
+    // Now backfill year-dependent fields for NA
+    // (They're already included above with year resolved, so this is handled)
+  }
+
+  if (len >= 11) {
+    const plant = PLANT_ALL[vin.charAt(10)];
+    lines.push(feedLine('Pos 11', 'Assembly Plant', plant || 'Unknown (' + vin.charAt(10) + ')', !!plant));
+  }
+
+  if (len >= 12) {
+    const serial = vin.substring(11);
+    lines.push(feedLine('Pos 12-17', 'Serial Number', serial + (len < 17 ? '...' : ''), len >= 17));
+  }
+
+  // Render feed
+  let feedHTML = lines.join('');
+
+  if (len === 17) {
+    feedHTML += '<div class="prog-complete">VIN complete &mdash; press <strong>Decode</strong> or <strong>Enter</strong> for full details + NHTSA data</div>';
+  } else {
+    feedHTML += `<div class="prog-complete" style="border:none;padding-top:6px;">${len}/17 characters &mdash; keep typing...</div>`;
+  }
+
+  progFeedEl.innerHTML = feedHTML;
+}
+
+function feedLine(pos, label, value, known, extraClass, tag) {
+  const vc = known ? '' : (extraClass === 'pending' ? ' pending' : '');
+  const ec = extraClass && extraClass !== 'pending' ? ' ' + extraClass : '';
+  let html = '<div class="prog-line">';
+  html += `<span class="prog-pos">${pos}</span>`;
+  html += `<span class="prog-arrow">&rarr;</span>`;
+  html += `<span class="prog-label">${label}</span>`;
+  html += `<span class="prog-value${vc}${ec}">${value}</span>`;
+  if (tag) {
+    const tagClass = tag.includes('Global') ? 'format-global' : 'format-na';
+    html += ` <span class="prog-value format-tag ${tagClass}">${tag}</span>`;
+  }
+  html += '</div>';
+  return html;
+}
+
+// ============================================================
+// INPUT HANDLING
+// ============================================================
+const vinInput = document.getElementById('vinInput');
+vinInput.addEventListener('input', function() {
+  this.value = this.value.toUpperCase().replace(/[^A-HJ-NPR-Z0-9]/g, '');
+  const vin = this.value;
+  document.getElementById('charCount').textContent = vin.length + ' / 17 characters';
+  this.className = vin.length === 17 ? 'valid' : (vin.length > 0 ? '' : '');
+  document.getElementById('errorMsg').style.display = 'none';
+
+  // Hide full results when editing
+  if (vin.length < 17) {
+    document.getElementById('results').classList.remove('show');
+  }
+
+  // Progressive decode
+  progressiveDecode(vin);
+
+  // Auto-decode when 17 characters reached
+  if (vin.length === 17) {
+    decodeVIN();
+  }
+});
+
+vinInput.addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') decodeVIN();
+});
+</script>
+
+</body>
+</html>
